@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상담 만족도 ERD</title>
+<style>
+  :root {
+    --bg: #fafaf9; --surface: #ffffff; --text: #1c1917; --muted: #57534e;
+    --border: #e7e5e4; --accent: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1917; --surface: #262321; --text: #f5f5f4; --muted: #a8a29e;
+      --border: #3f3a36; --accent: #60a5fa;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1917; --surface: #262321; --text: #f5f5f4; --muted: #a8a29e;
+    --border: #3f3a36; --accent: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 40px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; overflow-x: auto;
+  }
+  #diagram { text-align: center; min-height: 200px; }
+  #diagram.loading::before { content: "Mermaid 불러오는 중…"; color: var(--muted); }
+  .legend { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td code { font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>상담 만족도 ERD</h1>
+  <p class="sub">csat_survey · support_tickets · agents · customers. 키와 상담 만족도 집계에 쓰는 컬럼만 표시했습니다.</p>
+
+  <div class="card">
+    <div id="diagram" class="loading"></div>
+    <p class="legend">
+      실선 = 조회로 확인한 실제 연결 · 점선 = 값은 이어지지만 티켓을 거친 경로와 항상 같은 고객(중복 경로)<br>
+      ||--o| : 1 대 0~1 &nbsp;·&nbsp; ||--o{ : 1 대 0~여럿
+    </p>
+  </div>
+
+  <h2>테이블마다 한 행의 뜻</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>테이블</th><th>한 행 =</th><th class="num">행 수</th><th>기본키</th></tr></thead>
+      <tbody>
+        <tr><td><code>csat_survey</code></td><td>상담 만족도 설문 응답 1건. 문의 1건에 응답은 많아야 1건이고, 모든 응답에는 문의가 있습니다.</td><td class="num">9,687</td><td><code>survey_id</code></td></tr>
+        <tr><td><code>support_tickets</code></td><td>고객 문의(상담) 1건. 고객 1명과 상담원 1명이 배정됩니다. 설문이 달린 문의는 약 30%입니다.</td><td class="num">32,789</td><td><code>ticket_id</code></td></tr>
+        <tr><td><code>agents</code></td><td>상담원 1명. 120명 모두 문의를 1건 이상 맡았습니다.</td><td class="num">120</td><td><code>agent_id</code></td></tr>
+        <tr><td><code>customers</code></td><td>가입 고객 1명. 문의한 고객은 23,398명, 설문에 응답한 고객은 8,730명입니다.</td><td class="num">50,000</td><td><code>customer_id</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+
+  const src = `
+erDiagram
+  customers ||--o{ support_tickets : "문의함"
+  agents ||--o{ support_tickets : "응대함"
+  support_tickets ||--o| csat_survey : "설문 받음"
+  customers ||..o{ csat_survey : "응답함 (티켓 고객과 동일)"
+
+  csat_survey {
+    string survey_id PK
+    string ticket_id FK
+    string customer_id FK
+    int csat "만족도 1~5"
+    date survey_date "응답일"
+  }
+  support_tickets {
+    string ticket_id PK
+    string customer_id FK
+    string agent_id FK
+    date created_date "문의일"
+    string contact_channel "채널별 분해"
+    string ticket_category "유형별 분해"
+  }
+  agents {
+    string agent_id PK
+    string team "팀별 분해"
+  }
+  customers {
+    string customer_id PK
+  }
+`;
+
+  const root = document.documentElement;
+  const dark = root.dataset.theme === "dark" ||
+    (root.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", er: { useMaxWidth: true } });
+
+  const el = document.getElementById("diagram");
+  try {
+    const { svg } = await mermaid.render("erd", src);
+    el.innerHTML = svg;
+  } catch (e) {
+    el.textContent = "다이어그램을 그리지 못했습니다: " + e.message;
+  }
+  el.classList.remove("loading");
+</script>
+</body>
+</html>
